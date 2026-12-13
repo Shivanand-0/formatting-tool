@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aadhaar A4 Maker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+
+    /* Dark backdrop for the cropper canvas */
+    .cropper-bg {
+      background-color: #0f172a;
+      background-image:
+        linear-gradient(45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1e293b 75%),
+        linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    /* Hidden on screen, shown only during printing */
+    #print-container {
+      display: none;
+    }
+
+    /* Exact A4 Print Stylesheet */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 210mm !important;
+        height: 297mm !important;
+        background: #ffffff !important;
+        overflow: hidden !important;
+      }
+      body > *:not(#print-container) {
+        display: none !important;
+      }
+      #print-container {
+        display: block !important;
+        position: fixed;
+        inset: 0;
+        width: 210mm;
+        height: 297mm;
+        margin: 0;
+        padding: 0;
+        background: #ffffff;
+      }
+      #print-image {
+        display: block;
+        width: 210mm;
+        height: 297mm;
+        object-fit: contain;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Minimal Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M7 9h4M7 13h3M14 9h3v4h-3z" />
+          </svg>
+        </div>
+        <h1 class="text-lg font-bold tracking-tight text-slate-900">Aadhaar A4 Maker</h1>
+      </div>
+
+      <button id="btn-reset" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-[0.98] transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        Reset
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Single-Column Workspace -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-6 space-y-6">
+
+    <!-- 1. INPUT SECTION -->
+    <section>
+      <div class="grid grid-cols-2 gap-3 sm:gap-4">
+        <!-- Front Side Upload Card -->
+        <div class="flex flex-col">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5 text-center">Front Side</span>
+          <div id="dropzone-front" class="relative group rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-white hover:bg-indigo-50/30 transition cursor-pointer overflow-hidden aspect-[85.6/54] flex flex-col items-center justify-center p-3 text-center shadow-sm">
+            <input id="input-front" type="file" accept="image/*" class="hidden" />
+            <div id="empty-front" class="flex flex-col items-center justify-center pointer-events-none">
+              <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mb-2 group-hover:scale-105 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+              </div>
+              <p class="text-xs sm:text-sm font-semibold text-slate-700">Upload Front</p>
+            </div>
+            <img id="thumb-front" alt="Front Side" class="hidden w-full h-full object-contain bg-white" />
+            <div id="badge-front" class="hidden absolute bottom-1.5 right-1.5 bg-slate-900/75 text-white text-[10px] font-medium px-2 py-0.5 rounded-md pointer-events-none">
+              Tap to re-crop
+            </div>
+          </div>
+        </div>
+
+        <!-- Back Side Upload Card -->
+        <div class="flex flex-col">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5 text-center">Back Side</span>
+          <div id="dropzone-back" class="relative group rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-500 bg-white hover:bg-indigo-50/30 transition cursor-pointer overflow-hidden aspect-[85.6/54] flex flex-col items-center justify-center p-3 text-center shadow-sm">
+            <input id="input-back" type="file" accept="image/*" class="hidden" />
+            <div id="empty-back" class="flex flex-col items-center justify-center pointer-events-none">
+              <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mb-2 group-hover:scale-105 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+              </div>
+              <p class="text-xs sm:text-sm font-semibold text-slate-700">Upload Back</p>
+            </div>
+            <img id="thumb-back" alt="Back Side" class="hidden w-full h-full object-contain bg-white" />
+            <div id="badge-back" class="hidden absolute bottom-1.5 right-1.5 bg-slate-900/75 text-white text-[10px] font-medium px-2 py-0.5 rounded-md pointer-events-none">
+              Tap to re-crop
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. OUTPUT SECTION (A4 Preview + 2 Action Buttons) -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold text-slate-700">A4 Sheet Preview</h2>
+        <span class="text-xs text-slate-400">Solid White • 300 DPI</span>
+      </div>
+
+      <!-- A4 Paper Stage -->
+      <div class="bg-slate-100 rounded-xl p-3 sm:p-5 flex items-center justify-center border border-slate-200/70">
+        <div class="w-full max-w-[440px] aspect-[210/297] bg-white shadow-lg ring-1 ring-slate-900/10 rounded-sm overflow-hidden">
+          <canvas id="a4-canvas" width="2480" height="3508" class="w-full h-full block"></canvas>
+        </div>
+      </div>
+
+      <!-- Two Clean Output Actions -->
+      <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btn-download" type="button" class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm active:scale-[0.98] transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Download A4 Image
+        </button>
+
+        <button id="btn-print" type="button" class="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm active:scale-[0.98] transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          Print
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MINIMAL 4-CORNER PERSPECTIVE CROP MODAL -->
+  <div id="cropper-modal" class="fixed inset-0 z-50 hidden bg-slate-900/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[94vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 id="cropper-title" class="text-base font-bold text-slate-900">Crop Card</h3>
+          <p class="text-xs text-slate-500">Drag the 4 corners to the edges of the card</p>
+        </div>
+        <button id="btn-crop-cancel" type="button" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer" title="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Canvas Area -->
+      <div id="cropper-canvas-container" class="flex-1 min-h-[300px] sm:min-h-[420px] cropper-bg relative flex items-center justify-center overflow-hidden touch-none select-none p-3">
+        <canvas id="cropper-canvas" class="max-w-full max-h-full block cursor-crosshair"></canvas>
+      </div>
+
+      <!-- Modal Footer: Rotate 90° & Confirm Crop -->
+      <div class="px-4 py-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3">
+        <button id="btn-rotate" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold active:scale-[0.98] transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+          </svg>
+          Rotate 90°
+        </button>
+
+        <button id="btn-crop-confirm" type="button" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm active:scale-[0.98] transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+          Confirm Crop
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Print Container -->
+  <div id="print-container">
+    <img id="print-image" alt="A4 Print Sheet" />
+  </div>
+
+  <!-- Subtle Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium">
+      <span id="toast-msg">Ready</span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & STATE
+    // =========================================================================
+    const A4_WIDTH = 2480;   // 210 mm @ 300 DPI
+    const A4_HEIGHT = 3508;  // 297 mm @ 300 DPI
+    const PX_PER_MM = 2480 / 210;
+
+    // Standard ID Card (85.6 mm x 54 mm)
+    const CARD_W_MM = 85.6;
+    const CARD_H_MM = 54.0;
+    const CARD_ASPECT = CARD_W_MM / CARD_H_MM;
+    const CARD_OUT_W = Math.round(CARD_W_MM * PX_PER_MM); // 1011 px
+    const CARD_OUT_H = Math.round(CARD_H_MM * PX_PER_MM); // 638 px
+
+    // Fixed A4 Layout Dimensions
+    const TOP_MARGIN_MM = 12;
+    const CENTER_GAP_MM = 10;
+
+    const state = {
+      front: { sourceCanvas: null, corners: null, croppedCanvas: null },
+      back:  { sourceCanvas: null, corners: null, croppedCanvas: null }
+    };
+
+    const cropper = {
+      activeSide: null,
+      draggingIndex: -1,
+      displayScale: 1,
+      canvas: document.getElementById('cropper-canvas'),
+      ctx: document.getElementById('cropper-canvas').getContext('2d'),
+      container: document.getElementById('cropper-canvas-container')
+    };
+
+    const a4Canvas = document.getElementById('a4-canvas');
+    const a4Ctx = a4Canvas.getContext('2d');
+
+    // =========================================================================
+    // TOAST HELPER
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 2200);
+    }
+
+    // =========================================================================
+    // FILE UPLOAD & DRAG-AND-DROP
+    // =========================================================================
+    function setupUpload(side) {
+      const dropzone = document.getElementById(`dropzone-${side}`);
+      const input = document.getElementById(`input-${side}`);
+
+      dropzone.addEventListener('click', () => {
+        if (state[side].sourceCanvas) {
+          openCropper(side);
+        } else {
+          input.click();
+        }
+      });
+
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-indigo-500', 'bg-indigo-50');
+      });
+
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-50');
+      });
+
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-50');
+        const file = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleImageFile(side, file);
+      });
+
+      input.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleImageFile(side, file);
+        input.value = '';
+      });
+    }
+
+    function handleImageFile(side, file) {
+      if (!file.type.startsWith('image/')) {
+        showToast('Please select an image file.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 2200;
+          let w = img.naturalWidth;
+          let h = img.naturalHeight;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+
+          const off = document.createElement('canvas');
+          off.width = w;
+          off.height = h;
+          off.getContext('2d').drawImage(img, 0, 0, w, h);
+
+          state[side].sourceCanvas = off;
+          // Automatically detect card edges to pre-place the 4 corners
+          state[side].corners = autoDetectCardCorners(off);
+          openCropper(side);
+        };
+        img.onerror = () => showToast('Could not read image.');
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function getDefaultCorners(w, h) {
+      let boxW = w * 0.78;
+      let boxH = boxW / CARD_ASPECT;
+      if (boxH > h * 0.78) {
+        boxH = h * 0.78;
+        boxW = boxH * CARD_ASPECT;
+      }
+      const x0 = (w - boxW) / 2;
+      const y0 = (h - boxH) / 2;
+      return [
+        { x: x0, y: y0 },
+        { x: x0 + boxW, y: y0 },
+        { x: x0 + boxW, y: y0 + boxH },
+        { x: x0, y: y0 + boxH }
+      ];
+    }
+
+    // =========================================================================
+    // AUTOMATIC CARD EDGE DETECTION
+    // =========================================================================
+    function autoDetectCardCorners(sourceCanvas) {
+      const sw = sourceCanvas.width;
+      const sh = sourceCanvas.height;
+
+      const maxWork = 300;
+      const scale = Math.min(1, maxWork / Math.max(sw, sh));
+      const w = Math.max(20, Math.round(sw * scale));
+      const h = Math.max(20, Math.round(sh * scale));
+
+      const work = document.createElement('canvas');
+      work.width = w;
+      work.height = h;
+      const wctx = work.getContext('2d');
+      wctx.drawImage(sourceCanvas, 0, 0, w, h);
+      const data = wctx.getImageData(0, 0, w, h).data;
+
+      // Sample outer border to estimate background color
+      let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+      const border = Math.max(3, Math.round(Math.min(w, h) * 0.04));
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (x < border || x >= w - border || y < border || y >= h - border) {
+            const idx = (y * w + x) * 4;
+            bgR += data[idx];
+            bgG += data[idx + 1];
+            bgB += data[idx + 2];
+            bgCount++;
+          }
+        }
+      }
+      bgR /= bgCount;
+      bgG /= bgCount;
+      bgB /= bgCount;
+
+      // Score pixels by contrast against background + brightness
+      const scores = new Float32Array(w * h);
+      let maxScore = 0;
+      for (let i = 0; i < w * h; i++) {
+        const idx = i * 4;
+        const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+        const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const score = dist + (lum > 155 ? (lum - 155) * 0.5 : 0);
+        scores[i] = score;
+        if (score > maxScore) maxScore = score;
+      }
+
+      if (maxScore < 35) return getDefaultCorners(sw, sh);
+
+      const thresh = Math.max(45, maxScore * 0.36);
+      const mask = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) mask[i] = scores[i] >= thresh ? 1 : 0;
+
+      // Largest connected component (BFS)
+      const visited = new Uint8Array(w * h);
+      let bestComp = [];
+      const queue = new Int32Array(w * h);
+
+      for (let y = 2; y < h - 2; y++) {
+        for (let x = 2; x < w - 2; x++) {
+          const start = y * w + x;
+          if (mask[start] && !visited[start]) {
+            let head = 0, tail = 0;
+            queue[tail++] = start;
+            visited[start] = 1;
+            const comp = [];
+
+            while (head < tail) {
+              const curr = queue[head++];
+              comp.push(curr);
+              const cx = curr % w;
+              const cy = (curr - cx) / w;
+              if (cx > 1 && mask[curr - 1] && !visited[curr - 1]) { visited[curr - 1] = 1; queue[tail++] = curr - 1; }
+              if (cx < w - 2 && mask[curr + 1] && !visited[curr + 1]) { visited[curr + 1] = 1; queue[tail++] = curr + 1; }
+              if (cy > 1 && mask[curr - w] && !visited[curr - w]) { visited[curr - w] = 1; queue[tail++] = curr - w; }
+              if (cy < h - 2 && mask[curr + w] && !visited[curr + w]) { visited[curr + w] = 1; queue[tail++] = curr + w; }
+            }
+
+            if (comp.length > bestComp.length) bestComp = comp;
+          }
+        }
+      }
+
+      if (bestComp.length < w * h * 0.05) return getDefaultCorners(sw, sh);
+
+      // Find 4 extreme corners
+      let tl = null, tr = null, br = null, bl = null;
+      let minSum = Infinity, maxSum = -Infinity;
+      let minDiff = Infinity, maxDiff = -Infinity;
+
+      for (let i = 0; i < bestComp.length; i++) {
+        const idx = bestComp[i];
+        const x = idx % w;
+        const y = (idx - x) / w;
+        const sum = x + y;
+        const diff = x - y;
+        if (sum < minSum) { minSum = sum; tl = { x, y }; }
+        if (sum > maxSum) { maxSum = sum; br = { x, y }; }
+        if (diff > maxDiff) { maxDiff = diff; tr = { x, y }; }
+        if (diff < minDiff) { minDiff = diff; bl = { x, y }; }
+      }
+
+      const inv = 1 / scale;
+      return [
+        { x: Math.max(0, Math.min(sw, tl.x * inv)), y: Math.max(0, Math.min(sh, tl.y * inv)) },
+        { x: Math.max(0, Math.min(sw, tr.x * inv)), y: Math.max(0, Math.min(sh, tr.y * inv)) },
+        { x: Math.max(0, Math.min(sw, br.x * inv)), y: Math.max(0, Math.min(sh, br.y * inv)) },
+        { x: Math.max(0, Math.min(sw, bl.x * inv)), y: Math.max(0, Math.min(sh, bl.y * inv)) }
+      ];
+    }
+
+    // =========================================================================
+    // 4-CORNER INTERACTIVE CROP MODAL
+    // =========================================================================
+    function openCropper(side) {
+      if (!state[side].sourceCanvas) return;
+      cropper.activeSide = side;
+      document.getElementById('cropper-title').textContent =
+        side === 'front' ? 'Crop Front Side' : 'Crop Back Side';
+
+      document.getElementById('cropper-modal').classList.remove('hidden');
+      requestAnimationFrame(() => {
+        resizeCropperCanvas();
+        drawCropper();
+      });
+    }
+
+    function closeCropper() {
+      document.getElementById('cropper-modal').classList.add('hidden');
+      cropper.activeSide = null;
+      cropper.draggingIndex = -1;
+    }
+
+    function resizeCropperCanvas() {
+      const side = cropper.activeSide;
+      if (!side || !state[side].sourceCanvas) return;
+
+      const src = state[side].sourceCanvas;
+      const rect = cropper.container.getBoundingClientRect();
+      const availW = Math.max(200, rect.width - 24);
+      const availH = Math.max(200, rect.height - 24);
+
+      const scale = Math.min(availW / src.width, availH / src.height);
+      cropper.displayScale = scale;
+
+      const cssW = Math.round(src.width * scale);
+      const cssH = Math.round(src.height * scale);
+      const dpr = window.devicePixelRatio || 1;
+
+      cropper.canvas.style.width = `${cssW}px`;
+      cropper.canvas.style.height = `${cssH}px`;
+      cropper.canvas.width = Math.round(cssW * dpr);
+      cropper.canvas.height = Math.round(cssH * dpr);
+    }
+
+    function drawCropper() {
+      const side = cropper.activeSide;
+      if (!side || !state[side].sourceCanvas) return;
+
+      const src = state[side].sourceCanvas;
+      const corners = state[side].corners;
+      const ctx = cropper.ctx;
+      const dpr = window.devicePixelRatio || 1;
+      const s = cropper.displayScale;
+      const cw = cropper.canvas.width / dpr;
+      const ch = cropper.canvas.height / dpr;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.drawImage(src, 0, 0, cw, ch);
+
+      const pts = corners.map(p => ({ x: p.x * s, y: p.y * s }));
+
+      // Dim outside area
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
+      ctx.beginPath();
+      ctx.rect(0, 0, cw, ch);
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.fill('evenodd');
+      ctx.restore();
+
+      // Quad border
+      ctx.save();
+      ctx.strokeStyle = '#6366f1';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // Touch-friendly corner handles
+      pts.forEach((p, i) => {
+        const isDragging = cropper.draggingIndex === i;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, isDragging ? 15 : 12, 0, Math.PI * 2);
+        ctx.fillStyle = isDragging ? '#4f46e5' : '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#4f46e5';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = isDragging ? '#ffffff' : '#4f46e5';
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Magnifier Loupe while dragging
+      if (cropper.draggingIndex >= 0) {
+        const idx = cropper.draggingIndex;
+        const sp = corners[idx];
+        const dp = pts[idx];
+        const loupeR = 46;
+        const zoom = 2.2;
+
+        let lx = dp.x;
+        let ly = dp.y - loupeR - 28;
+        if (ly < loupeR + 8) ly = dp.y + loupeR + 28;
+        lx = Math.max(loupeR + 8, Math.min(cw - loupeR - 8, lx));
+        ly = Math.max(loupeR + 8, Math.min(ch - loupeR - 8, ly));
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(lx - loupeR, ly - loupeR, loupeR * 2, loupeR * 2);
+
+        const srcSpan = (loupeR * 2) / (s * zoom);
+        ctx.drawImage(
+          src,
+          sp.x - srcSpan / 2, sp.y - srcSpan / 2, srcSpan, srcSpan,
+          lx - loupeR, ly - loupeR, loupeR * 2, loupeR * 2
+        );
+
+        ctx.strokeStyle = 'rgba(99, 102, 241, 0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(lx - 12, ly); ctx.lineTo(lx + 12, ly);
+        ctx.moveTo(lx, ly - 12); ctx.lineTo(lx, ly + 12);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#4f46e5';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function getPointerPosInSource(e) {
+      const rect = cropper.canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const cssX = clientX - rect.left;
+      const cssY = clientY - rect.top;
+      return {
+        cssX,
+        cssY,
+        srcX: cssX / cropper.displayScale,
+        srcY: cssY / cropper.displayScale
+      };
+    }
+
+    function onPointerDown(e) {
+      const side = cropper.activeSide;
+      if (!side) return;
+      e.preventDefault();
+      const pos = getPointerPosInSource(e);
+      const corners = state[side].corners;
+      const s = cropper.displayScale;
+
+      let bestIdx = -1;
+      let bestDist = 38;
+      corners.forEach((c, i) => {
+        const d = Math.hypot(c.x * s - pos.cssX, c.y * s - pos.cssY);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      });
+
+      if (bestIdx !== -1) {
+        cropper.draggingIndex = bestIdx;
+        drawCropper();
+      }
+    }
+
+    function onPointerMove(e) {
+      if (cropper.draggingIndex < 0 || !cropper.activeSide) return;
+      e.preventDefault();
+      const side = cropper.activeSide;
+      const src = state[side].sourceCanvas;
+      const pos = getPointerPosInSource(e);
+
+      state[side].corners[cropper.draggingIndex] = {
+        x: Math.max(0, Math.min(src.width, pos.srcX)),
+        y: Math.max(0, Math.min(src.height, pos.srcY))
+      };
+      drawCropper();
+    }
+
+    function onPointerUp() {
+      if (cropper.draggingIndex >= 0) {
+        cropper.draggingIndex = -1;
+        drawCropper();
+      }
+    }
+
+    cropper.canvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+    cropper.canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+    window.addEventListener('resize', () => {
+      if (cropper.activeSide) {
+        resizeCropperCanvas();
+        drawCropper();
+      }
+    });
+
+    function rotateActive90() {
+      const side = cropper.activeSide;
+      if (!side || !state[side].sourceCanvas) return;
+
+      const oldCanvas = state[side].sourceCanvas;
+      const newCanvas = document.createElement('canvas');
+      newCanvas.width = oldCanvas.height;
+      newCanvas.height = oldCanvas.width;
+      const ctx = newCanvas.getContext('2d');
+
+      ctx.translate(newCanvas.width / 2, newCanvas.height / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(oldCanvas, -oldCanvas.width / 2, -oldCanvas.height / 2);
+
+      state[side].sourceCanvas = newCanvas;
+      state[side].corners = autoDetectCardCorners(newCanvas);
+      resizeCropperCanvas();
+      drawCropper();
+    }
+
+    // =========================================================================
+    // 8-DOF HOMOGRAPHY PERSPECTIVE WARP (BILINEAR INTERPOLATION)
+    // =========================================================================
+    function solveLinearSystem8(A, b) {
+      const n = 8;
+      for (let i = 0; i < n; i++) {
+        let maxRow = i;
+        for (let k = i + 1; k < n; k++) {
+          if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+        }
+        [A[i], A[maxRow]] = [A[maxRow], A[i]];
+        [b[i], b[maxRow]] = [b[maxRow], b[i]];
+
+        const pivot = A[i][i];
+        if (Math.abs(pivot) < 1e-12) continue;
+
+        for (let k = i + 1; k < n; k++) {
+          const factor = A[k][i] / pivot;
+          b[k] -= factor * b[i];
+          for (let j = i; j < n; j++) A[k][j] -= factor * A[i][j];
+        }
+      }
+
+      const x = new Array(n).fill(0);
+      for (let i = n - 1; i >= 0; i--) {
+        let sum = b[i];
+        for (let j = i + 1; j < n; j++) sum -= A[i][j] * x[j];
+        x[i] = Math.abs(A[i][i]) > 1e-12 ? sum / A[i][i] : 0;
+      }
+      return x;
+    }
+
+    function computeHomography(dstW, dstH, srcPts) {
+      const dstPts = [
+        { x: 0, y: 0 },
+        { x: dstW, y: 0 },
+        { x: dstW, y: dstH },
+        { x: 0, y: dstH }
+      ];
+      const A = [];
+      const b = [];
+      for (let i = 0; i < 4; i++) {
+        const x = dstPts[i].x, y = dstPts[i].y;
+        const u = srcPts[i].x, v = srcPts[i].y;
+        A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+        b.push(u);
+        A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+        b.push(v);
+      }
+      const h = solveLinearSystem8(A, b);
+      return [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1];
+    }
+
+    function warpCard(side) {
+      const item = state[side];
+      const src = item.sourceCanvas;
+      const sw = src.width;
+      const sh = src.height;
+      const srcData = src.getContext('2d').getImageData(0, 0, sw, sh).data;
+
+      const outW = CARD_OUT_W;
+      const outH = CARD_OUT_H;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const octx = outCanvas.getContext('2d');
+      const outImg = octx.createImageData(outW, outH);
+      const dstData = outImg.data;
+
+      const H = computeHomography(outW, outH, item.corners);
+      const [h0, h1, h2, h3, h4, h5, h6, h7, h8] = H;
+
+      for (let y = 0; y < outH; y++) {
+        const y1 = h1 * y + h2;
+        const y4 = h4 * y + h5;
+        const y7 = h7 * y + h8;
+
+        for (let x = 0; x < outW; x++) {
+          const denom = h6 * x + y7;
+          const sx = (h0 * x + y1) / denom;
+          const sy = (h3 * x + y4) / denom;
+          const dstIdx = (y * outW + x) * 4;
+
+          if (sx >= 0 && sx < sw - 1 && sy >= 0 && sy < sh - 1) {
+            const x0 = sx | 0;
+            const y0 = sy | 0;
+            const dx = sx - x0;
+            const dy = sy - y0;
+            const w00 = (1 - dx) * (1 - dy);
+            const w10 = dx * (1 - dy);
+            const w01 = (1 - dx) * dy;
+            const w11 = dx * dy;
+
+            const i00 = (y0 * sw + x0) * 4;
+            const i10 = i00 + 4;
+            const i01 = i00 + sw * 4;
+            const i11 = i01 + 4;
+
+            dstData[dstIdx]     = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+            dstData[dstIdx + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+            dstData[dstIdx + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+            dstData[dstIdx + 3] = 255;
+          } else {
+            dstData[dstIdx] = dstData[dstIdx + 1] = dstData[dstIdx + 2] = dstData[dstIdx + 3] = 255;
+          }
+        }
+      }
+
+      octx.putImageData(outImg, 0, 0);
+      item.croppedCanvas = outCanvas;
+      updateSideThumbnail(side);
+    }
+
+    function updateSideThumbnail(side) {
+      const thumb = document.getElementById(`thumb-${side}`);
+      const empty = document.getElementById(`empty-${side}`);
+      const badge = document.getElementById(`badge-${side}`);
+      const dropzone = document.getElementById(`dropzone-${side}`);
+
+      if (state[side].croppedCanvas) {
+        thumb.src = state[side].croppedCanvas.toDataURL('image/jpeg', 0.85);
+        thumb.classList.remove('hidden');
+        badge.classList.remove('hidden');
+        empty.classList.add('hidden');
+        dropzone.classList.remove('border-dashed', 'p-3');
+        dropzone.classList.add('border-solid', 'border-slate-200', 'p-0');
+      } else {
+        thumb.classList.add('hidden');
+        badge.classList.add('hidden');
+        thumb.src = '';
+        empty.classList.remove('hidden');
+        dropzone.classList.add('border-dashed', 'p-3');
+        dropzone.classList.remove('border-solid', 'border-slate-200', 'p-0');
+      }
+    }
+
+    // =========================================================================
+    // 300 DPI SOLID WHITE A4 SHEET RENDERER
+    // =========================================================================
+    function renderA4Sheet(showPlaceholders = true) {
+      // Solid pure white A4 background
+      a4Ctx.fillStyle = '#FFFFFF';
+      a4Ctx.fillRect(0, 0, A4_WIDTH, A4_HEIGHT);
+
+      const cardW = CARD_OUT_W;
+      const cardH = CARD_OUT_H;
+      const gapX = Math.round(CENTER_GAP_MM * PX_PER_MM);
+      const startY = Math.round(TOP_MARGIN_MM * PX_PER_MM);
+      const pairWidth = cardW * 2 + gapX;
+      const leftX = Math.round((A4_WIDTH - pairWidth) / 2);
+      const rightX = leftX + cardW + gapX;
+
+      if (state.front.croppedCanvas) {
+        a4Ctx.drawImage(state.front.croppedCanvas, leftX, startY, cardW, cardH);
+      } else if (showPlaceholders) {
+        drawPlaceholder(leftX, startY, cardW, cardH, 'FRONT');
+      }
+
+      if (state.back.croppedCanvas) {
+        a4Ctx.drawImage(state.back.croppedCanvas, rightX, startY, cardW, cardH);
+      } else if (showPlaceholders) {
+        drawPlaceholder(rightX, startY, cardW, cardH, 'BACK');
+      }
+    }
+
+    function drawPlaceholder(x, y, w, h, label) {
+      a4Ctx.save();
+      a4Ctx.fillStyle = '#F8FAFC';
+      a4Ctx.fillRect(x, y, w, h);
+      a4Ctx.strokeStyle = '#CBD5E1';
+      a4Ctx.lineWidth = 4;
+      a4Ctx.setLineDash([18, 14]);
+      a4Ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+      a4Ctx.setLineDash([]);
+      a4Ctx.fillStyle = '#94A3B8';
+      a4Ctx.font = '600 44px Inter, sans-serif';
+      a4Ctx.textAlign = 'center';
+      a4Ctx.textBaseline = 'middle';
+      a4Ctx.fillText(label, x + w / 2, y + h / 2);
+      a4Ctx.restore();
+    }
+
+    // =========================================================================
+    // DOWNLOAD & PRINT ACTIONS
+    // =========================================================================
+    function hasAnyCard() {
+      return Boolean(state.front.croppedCanvas || state.back.croppedCanvas);
+    }
+
+    document.getElementById('btn-download').addEventListener('click', () => {
+      if (!hasAnyCard()) {
+        showToast('Upload a card photo first.');
+        return;
+      }
+      renderA4Sheet(false);
+      const link = document.createElement('a');
+      link.download = `Aadhaar-A4-${new Date().toISOString().slice(0, 10)}.jpg`;
+      link.href = a4Canvas.toDataURL('image/jpeg', 0.95);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      renderA4Sheet(true);
+      showToast('A4 image downloaded');
+    });
+
+    document.getElementById('btn-print').addEventListener('click', () => {
+      if (!hasAnyCard()) {
+        showToast('Upload a card photo first.');
+        return;
+      }
+      renderA4Sheet(false);
+      const printImg = document.getElementById('print-image');
+      printImg.onload = () => {
+        window.print();
+        renderA4Sheet(true);
+      };
+      printImg.src = a4Canvas.toDataURL('image/jpeg', 0.96);
+    });
+
+    // =========================================================================
+    // EVENT BINDINGS
+    // =========================================================================
+    setupUpload('front');
+    setupUpload('back');
+
+    document.getElementById('btn-crop-cancel').addEventListener('click', closeCropper);
+    document.getElementById('btn-rotate').addEventListener('click', rotateActive90);
+    document.getElementById('btn-crop-confirm').addEventListener('click', () => {
+      const side = cropper.activeSide;
+      if (!side) return;
+      warpCard(side);
+      renderA4Sheet(true);
+      closeCropper();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      ['front', 'back'].forEach(side => {
+        state[side] = { sourceCanvas: null, corners: null, croppedCanvas: null };
+        updateSideThumbnail(side);
+      });
+      renderA4Sheet(true);
+      showToast('Reset complete');
+    });
+
+    // Initial A4 Render
+    renderA4Sheet(true);
+  </script>
+</body>
+</html>
